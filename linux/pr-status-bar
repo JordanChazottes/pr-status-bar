@@ -64,6 +64,11 @@ def row_label(pr: core.PullRequest) -> str:
     return f"{status}  {review}{senior}{checks}{merge}{threads}  #{pr.number} {title}"
 
 
+def merged_label(pr: core.MergedPullRequest) -> str:
+    title = pr.title if len(pr.title) <= TITLE_WIDTH else pr.title[: TITLE_WIDTH - 1] + "…"
+    return f"🟣  #{pr.number} {title}  ·  {core.time_ago(pr.merged_at)}"
+
+
 class App:
     def __init__(self):
         self.indicator = AppIndicator.Indicator.new(
@@ -73,6 +78,10 @@ class App:
         self.indicator.set_status(AppIndicator.IndicatorStatus.ACTIVE)
         self.busy = False
         self.last_updated = None
+        self.merged = []
+        self.merged_error = None
+        self.view = None
+        self.menu = None
         self.show("view-refresh", "", [self.note("Loading…")])
         self.refresh()
         GLib.timeout_add_seconds(INTERVAL_SECONDS, self.on_tick)
@@ -115,12 +124,50 @@ class App:
         icon = "emblem-important" if summary.needs_author else "emblem-default"
         items = [self.pr_item(pr) for pr in prs] or [self.note("No open PRs. Go touch grass.")]
         self.show(icon, summary.label, items)
+        self.fetch_merged()
+
+    def fetch_merged(self):
+        """Runs after the open PRs, then redraws the menu with the Merged submenu filled in."""
+        gh = find_gh()
+        if gh is None:
+            return
+        try:
+            process = Gio.Subprocess.new(
+                [gh, "api", "graphql", "-f", "query=" + core.MERGED_GRAPHQL],
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
+            )
+        except GLib.Error as error:
+            self.on_merged(None, error.message)
+            return
+        process.communicate_utf8_async(None, None, self.on_merged_response)
+
+    def on_merged_response(self, process, result):
+        try:
+            _, out, err = process.communicate_utf8_finish(result)
+            if not process.get_successful():
+                raise RuntimeError((err or "").strip() or "gh exited with an error")
+            self.on_merged(core.parse_merged(out), None)
+        except Exception as error:
+            self.on_merged(None, str(error))
+
+    def on_merged(self, merged, error):
+        if merged is not None:
+            self.merged = merged
+        self.merged_error = error
+        if self.view:
+            self.show(*self.view)
 
     def show_error(self, message):
         first_line = message.splitlines()[0] if message else "Unknown error"
         self.show("dialog-error", "", [self.note("⚠️ " + first_line[:120])])
 
     def show(self, icon, label, items):
+        self.view = (icon, label, items)
+        # on_merged redraws with the same item widgets, and GTK only lets a widget
+        # live in one menu, so release them from the previous one first.
+        if self.menu:
+            for old in self.menu.get_children():
+                self.menu.remove(old)
         self.indicator.set_icon_full(icon, "PR status")
         self.indicator.set_label(label, "99✓ 99!")
 
@@ -128,6 +175,17 @@ class App:
         for item in items:
             menu.append(item)
         menu.append(Gtk.SeparatorMenuItem())
+
+        merged = Gtk.Menu()
+        if self.merged_error:
+            merged.append(self.note("⚠️ " + self.merged_error.splitlines()[0][:120]))
+        for pr in self.merged:
+            merged.append(self.merged_item(pr))
+        if not self.merged and not self.merged_error:
+            merged.append(self.note("Nothing merged yet."))
+        merged_item = Gtk.MenuItem.new_with_label("Merged")
+        merged_item.set_submenu(merged)
+        menu.append(merged_item)
 
         legend = Gtk.Menu()
         for line in LEGEND:
@@ -141,10 +199,14 @@ class App:
         menu.append(self.action("Refresh", lambda _: self.refresh()))
         menu.append(self.action("Quit", lambda _: Gtk.main_quit()))
         menu.show_all()
+        self.menu = menu
         self.indicator.set_menu(menu)
 
     def pr_item(self, pr):
         return self.action(row_label(pr), lambda _: webbrowser.open(pr.url))
+
+    def merged_item(self, pr):
+        return self.action(merged_label(pr), lambda _: webbrowser.open(pr.url))
 
     @staticmethod
     def note(text):

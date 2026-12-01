@@ -15,6 +15,9 @@ Menu bar reads `ready/total` with a seal when nothing needs you, or
 
 Click a row to open the PR. Polls every 2 minutes.
 
+The macOS dropdown has a **Merged** tab (the Linux tray a **Merged** submenu) listing your last
+5 merged PRs, newest first.
+
 ## Install (macOS)
 
 ```sh
