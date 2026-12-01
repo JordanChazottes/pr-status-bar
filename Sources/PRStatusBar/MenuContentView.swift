@@ -7,7 +7,17 @@ struct MenuContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            content
+            Picker("", selection: $service.tab) {
+                ForEach(PRService.Tab.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(10)
+            Divider()
+            switch service.tab {
+            case .open: content
+            case .merged: mergedContent
+            }
             Divider()
             footer
         }
@@ -35,6 +45,26 @@ struct MenuContentView: View {
                 ScrollView { rows(prs) }.frame(height: Self.maxListHeight)
             } else {
                 rows(prs)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var mergedContent: some View {
+        if let message = service.mergedError {
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.red)
+                .padding()
+        } else if service.merged.isEmpty {
+            Text("Nothing merged yet.").foregroundStyle(.secondary).padding()
+        } else {
+            MergedHeader()
+            Divider()
+            VStack(spacing: 0) {
+                ForEach(service.merged) { pr in
+                    Button { openURL(pr.url) } label: { MergedRow(pr: pr) }
+                        .buttonStyle(.plain)
+                }
             }
         }
     }
@@ -67,6 +97,7 @@ struct MenuContentView: View {
 private enum Column {
     static let number: CGFloat = 52
     static let cell: CGFloat = 46
+    static let merged: CGFloat = 90
 }
 
 struct PRHeader: View {
@@ -83,6 +114,52 @@ struct PRHeader: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+}
+
+struct MergedHeader: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Color.clear.frame(width: 14, height: 1)
+            Text("PR").frame(width: Column.number, alignment: .leading)
+            Text("Title").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Merged").frame(width: Column.merged, alignment: .trailing)
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+}
+
+private struct MergedRow: View {
+    let pr: MergedPullRequest
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.triangle.merge")
+                .foregroundStyle(.purple)
+                .frame(width: 14)
+            Text("#" + String(pr.number))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: Column.number, alignment: .leading)
+                .help(pr.repo)
+            Text(pr.title)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(pr.title)
+            Text(pr.mergedAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
+                .foregroundStyle(.secondary)
+                .frame(width: Column.merged, alignment: .trailing)
+                .help(pr.mergedAt.formatted(date: .abbreviated, time: .shortened))
+        }
+        .font(.system(size: 12))
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: PRRow.height, maxHeight: PRRow.height, alignment: .leading)
+        .overlay(alignment: .bottom) { Color(nsColor: .separatorColor).frame(height: 1) }
+        .contentShape(Rectangle())
     }
 }
 

@@ -2,7 +2,9 @@
 import json
 import unittest
 
-from pr_status_core import Summary, parse
+from datetime import datetime, timezone
+
+from pr_status_core import Summary, parse, parse_merged, time_ago
 
 SENIOR = [{"state": "APPROVED", "author": {"login": "senior"}}]
 
@@ -68,6 +70,28 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual((summary.total, summary.ready, summary.needs_author), (3, 1, 1))
         self.assertEqual(summary.label, "1✓ 1!")
         self.assertEqual(Summary.of(prs[:1]).label, "1/1")
+
+
+def merged(number, at):
+    return {"number": number, "title": f"t{number}", "url": f"https://github.com/o/r/pull/{number}",
+            "mergedAt": at, "repository": {"nameWithOwner": "o/r"}}
+
+
+class MergedTest(unittest.TestCase):
+    def test_five_most_recently_merged_newest_first(self):
+        nodes = [merged(1, "2026-11-01T10:00:00Z"), merged(2, "2026-11-05T10:00:00Z"),
+                 merged(3, "2026-11-03T10:00:00Z"), merged(4, "2026-11-07T10:00:00Z"),
+                 merged(5, "2026-11-02T10:00:00Z"), merged(6, "2026-11-06T10:00:00Z")]
+        prs = parse_merged(json.dumps({"data": {"search": {"nodes": nodes}}}))
+        self.assertEqual([p.number for p in prs], [4, 6, 2, 3, 5])
+
+    def test_time_ago(self):
+        now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+        ago = lambda iso: time_ago(datetime.fromisoformat(iso), now)
+        self.assertEqual(ago("2026-12-01T11:59:30+00:00"), "just now")
+        self.assertEqual(ago("2026-12-01T11:15:00+00:00"), "45 min ago")
+        self.assertEqual(ago("2026-12-01T09:00:00+00:00"), "3 hr ago")
+        self.assertEqual(ago("2026-11-28T12:00:00+00:00"), "3 d ago")
 
 
 if __name__ == "__main__":

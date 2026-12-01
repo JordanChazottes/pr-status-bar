@@ -6,10 +6,29 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 SENIOR_TEAM_ORG = "akeneo"
 SENIOR_TEAM_SLUG = "activation-senior-engineers"
 SEARCH_QUERY = "is:pr is:open author:@me archived:false"
+
+MERGED_SEARCH_QUERY = "is:pr is:merged author:@me archived:false sort:updated-desc"
+MERGED_LIMIT = 5
+
+# GitHub search can't sort by merge date, only by last update, so over-fetch
+# and sort by mergedAt client-side.
+MERGED_GRAPHQL = """
+query {
+  search(query: "%s", type: ISSUE, first: 20) {
+    nodes {
+      ... on PullRequest {
+        number title url mergedAt
+        repository { nameWithOwner }
+      }
+    }
+  }
+}
+""" % MERGED_SEARCH_QUERY
 
 GRAPHQL = """
 query {
@@ -127,3 +146,37 @@ def parse(text: str) -> list[PullRequest]:
             )
         )
     return sorted(prs, key=lambda pr: (not pr.is_ready, pr.number))
+
+
+@dataclass(frozen=True)
+class MergedPullRequest:
+    repo: str
+    number: int
+    title: str
+    url: str
+    merged_at: datetime
+
+
+def parse_merged(text: str, limit: int = MERGED_LIMIT) -> list[MergedPullRequest]:
+    """The most recently merged PRs, newest first."""
+    nodes = json.loads(text)["data"]["search"]["nodes"]
+    prs = [
+        MergedPullRequest(
+            repo=raw["repository"]["nameWithOwner"],
+            number=raw["number"],
+            title=raw["title"],
+            url=raw["url"],
+            # fromisoformat only accepts a trailing Z from Python 3.11.
+            merged_at=datetime.fromisoformat(raw["mergedAt"].replace("Z", "+00:00")),
+        )
+        for raw in nodes
+    ]
+    return sorted(prs, key=lambda pr: pr.merged_at, reverse=True)[:limit]
+
+
+def time_ago(then: datetime, now: datetime | None = None) -> str:
+    seconds = int(((now or datetime.now(timezone.utc)) - then).total_seconds())
+    for unit, size in (("d", 86400), ("hr", 3600), ("min", 60)):
+        if seconds >= size:
+            return f"{seconds // size} {unit} ago"
+    return "just now"

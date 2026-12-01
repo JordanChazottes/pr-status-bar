@@ -50,6 +50,16 @@ public struct PullRequest: Identifiable, Sendable, Equatable {
     }
 }
 
+public struct MergedPullRequest: Identifiable, Sendable, Equatable {
+    public let repo: String
+    public let number: Int
+    public let title: String
+    public let url: URL
+    public let mergedAt: Date
+
+    public var id: String { "\(repo)#\(number)" }
+}
+
 public struct Summary: Sendable, Equatable {
     public let total: Int
     public let ready: Int

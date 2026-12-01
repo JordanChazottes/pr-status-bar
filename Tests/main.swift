@@ -56,6 +56,19 @@ do {
     check(pr.hasConflicts && pr.needsAuthor, "conflicts need the author")
 }
 
+do {
+    func merged(_ number: Int, _ at: String) -> String {
+        #"{"number":\#(number),"title":"t\#(number)","url":"https://github.com/o/r/pull/\#(number)","mergedAt":"\#(at)","repository":{"nameWithOwner":"o/r"}}"#
+    }
+    let nodes = [
+        merged(1, "2026-11-01T10:00:00Z"), merged(2, "2026-11-05T10:00:00Z"), merged(3, "2026-11-03T10:00:00Z"),
+        merged(4, "2026-11-07T10:00:00Z"), merged(5, "2026-11-02T10:00:00Z"), merged(6, "2026-11-06T10:00:00Z"),
+    ].joined(separator: ",")
+    let json = #"{"data":{"search":{"nodes":[\#(nodes)]}}}"#
+    let prs = try! GitHubResponse.parseMerged(Data(json.utf8))
+    check(prs.map(\.number) == [4, 6, 2, 3, 5], "five most recently merged, newest first")
+}
+
 if failures > 0 {
     print("\(failures) check(s) failed")
     exit(1)
