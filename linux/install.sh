@@ -13,11 +13,13 @@ SHARE=~/.local/share/$APP
 BIN=~/.local/bin/$APP
 DESKTOP=~/.local/share/applications/$APP.desktop
 AUTOSTART=~/.config/autostart/$APP.desktop
+ICONS=~/.local/share/icons/hicolor
+ICON=$ICONS/512x512/apps/$APP.png
 
 pkill -f "$SHARE/$APP" || true
 
 if [[ "${1:-}" == "uninstall" ]]; then
-    rm -rf "$SHARE" "$BIN" "$DESKTOP" "$AUTOSTART"
+    rm -rf "$SHARE" "$BIN" "$DESKTOP" "$AUTOSTART" "$ICON"
     echo "✅ Uninstalled"
     exit 0
 fi
@@ -35,12 +37,14 @@ EOF
 fi
 command -v gh >/dev/null || echo "⚠️  gh CLI not on PATH: install it and run gh auth login" >&2
 
-mkdir -p "$SHARE" "$(dirname "$BIN")" "$(dirname "$DESKTOP")" "$(dirname "$AUTOSTART")"
+mkdir -p "$SHARE" "$(dirname "$BIN")" "$(dirname "$DESKTOP")" "$(dirname "$AUTOSTART")" "$(dirname "$ICON")"
 cp "$APP" pr_status_core.py "$SHARE/"
 chmod +x "$SHARE/$APP"
 ln -sf "$SHARE/$APP" "$BIN"
 sed "s|@EXEC@|$SHARE/$APP|" "$APP.desktop" > "$DESKTOP"
 cp "$DESKTOP" "$AUTOSTART"
+cp "$APP.png" "$ICON"
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$ICONS" || true
 
 nohup "$SHARE/$APP" >/dev/null 2>&1 &
 echo "✅ Installed to $SHARE, starts on login, running now"
