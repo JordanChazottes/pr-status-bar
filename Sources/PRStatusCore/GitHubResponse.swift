@@ -5,6 +5,24 @@ public enum Config {
     public static let seniorTeamSlug = "activation-senior-engineers"
     public static let searchQuery = "is:pr is:open author:@me archived:false"
 
+    public static let mergedSearchQuery = "is:pr is:merged author:@me archived:false sort:updated-desc"
+    public static let mergedLimit = 5
+
+    // GitHub search can't sort by merge date, only by last update, so over-fetch
+    // and sort by mergedAt client-side.
+    public static let mergedGraphQL = """
+    query {
+      search(query: "\(mergedSearchQuery)", type: ISSUE, first: 20) {
+        nodes {
+          ... on PullRequest {
+            number title url mergedAt
+            repository { nameWithOwner }
+          }
+        }
+      }
+    }
+    """
+
     public static let graphQL = """
     query {
       organization(login: "\(seniorTeamOrg)") {
@@ -64,7 +82,34 @@ private struct RawPR: Decodable {
     let commits: Nodes<Commit>
 }
 
+private struct MergedResponse: Decodable {
+    struct DataField: Decodable {
+        struct Raw: Decodable {
+            struct Repo: Decodable { let nameWithOwner: String }
+            let number: Int
+            let title: String
+            let url: URL
+            let mergedAt: Date
+            let repository: Repo
+        }
+        let search: Nodes<Raw>
+    }
+    let data: DataField
+}
+
 public enum GitHubResponse {
+    /// The most recently merged PRs, newest first.
+    public static func parseMerged(_ data: Data, limit: Int = Config.mergedLimit) throws -> [MergedPullRequest] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let response = try decoder.decode(MergedResponse.self, from: data)
+        return response.data.search.nodes
+            .map { MergedPullRequest(repo: $0.repository.nameWithOwner, number: $0.number, title: $0.title, url: $0.url, mergedAt: $0.mergedAt) }
+            .sorted { $0.mergedAt > $1.mergedAt }
+            .prefix(limit)
+            .map { $0 }
+    }
+
     public static func parse(_ data: Data) throws -> [PullRequest] {
         let response = try JSONDecoder().decode(Response.self, from: data)
         let seniors = Set(response.data.organization?.team?.members.nodes.map(\.login) ?? [])

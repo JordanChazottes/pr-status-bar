@@ -9,7 +9,16 @@ final class PRService: ObservableObject {
         case error(String)
     }
 
+    enum Tab: String, CaseIterable, Identifiable {
+        case open = "Open"
+        case merged = "Merged"
+        var id: String { rawValue }
+    }
+
     @Published private(set) var state: State = .loading
+    @Published private(set) var merged: [MergedPullRequest] = []
+    @Published private(set) var mergedError: String?
+    @Published var tab: Tab = .open
     @Published private(set) var lastUpdated: Date?
     private var loop: Task<Void, Never>?
 
@@ -33,6 +42,13 @@ final class PRService: ObservableObject {
             lastUpdated = Date()
         } catch {
             state = .error(String(describing: error))
+        }
+        do {
+            let data = try await GH.run(["api", "graphql", "-f", "query=\(Config.mergedGraphQL)"])
+            merged = try GitHubResponse.parseMerged(data)
+            mergedError = nil
+        } catch {
+            mergedError = String(describing: error)
         }
     }
 }
