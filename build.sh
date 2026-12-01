@@ -31,6 +31,8 @@ rm -rf "$APP.app"
 mkdir -p "$APP.app/Contents/MacOS"
 cp "$OUT/$APP" "$APP.app/Contents/MacOS/$APP"
 cp Info.plist "$APP.app/Contents/Info.plist"
+mkdir -p "$APP.app/Contents/Resources"
+cp icon/AppIcon.icns "$APP.app/Contents/Resources/AppIcon.icns"
 if [[ -n "${VERSION:-}" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" \
         "$APP.app/Contents/Info.plist"

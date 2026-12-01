@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleExecutable</key>
     <string>PRStatusBar</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>dev.jordanchazottes.pr-status-bar</string>
     <key>CFBundleName</key>
