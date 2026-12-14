@@ -8,17 +8,17 @@ cask "pr-status-bar" do
   homepage "https://github.com/JordanChazottes/pr-status-bar"
 
   depends_on arch: :arm64
-  depends_on macos: ">= :ventura"
   depends_on formula: "gh"
+  depends_on macos: :ventura
 
   app "PRStatusBar.app"
 
   # Ad-hoc signed, not notarized: drop the quarantine flag so Gatekeeper
   # doesn't block the first launch.
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args:         ["-cr", "#{appdir}/PRStatusBar.app"],
-                   must_succeed: false
+  postflight_steps do
+    run "/usr/bin/xattr",
+        args:         ["-cr", "{{appdir}}/PRStatusBar.app"],
+        must_succeed: false
   end
 
   uninstall quit: "dev.jordanchazottes.pr-status-bar"
